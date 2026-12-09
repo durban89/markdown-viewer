@@ -1,5 +1,7 @@
 # Markdown Capture
 
+[English](README.en.md) | 中文
+
 捕获当前页面并通过 `content-type` 自动识别 Markdown 的浏览器扩展。
 
 - WXT（最新版）MV3 扩展框架
