@@ -1,0 +1,75 @@
+name: Auto Tag, Build and Release
+
+on:
+  push:
+    branches:
+      - main # 监听 main 分支的更新
+
+permissions:
+  contents: write # 必须有写权限，用于推送新 Tag 和创建 Release
+
+jobs:
+  auto-release:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # 必须设为 0，才能拉取所有历史 Tag 进行比对
+
+      - name: Check version and existing tags
+        id: check_version
+        run: |
+          # 从 package.json 读取版本号（如果你直接写在 manifest.json，可改为读取 manifest.json）
+          VERSION=$(node -p "require('./package.json').version")
+          TAG="v$VERSION"
+          echo "tag=$TAG" >> $GITHUB_OUTPUT
+          echo "version=$VERSION" >> $GITHUB_OUTPUT
+
+          # 检查远程仓库是否已经存在该 Tag
+          if git rev-parse "$TAG" >/dev/null 2>&1; then
+            echo "Tag $TAG 已存在，跳过发布。"
+            echo "is_new=false" >> $GITHUB_OUTPUT
+          else
+            echo "检测到新版本 $TAG，准备构建并发布！"
+            echo "is_new=true" >> $GITHUB_OUTPUT
+          fi
+
+      # 仅当检测到新版本时，才执行后续步骤
+      - name: Setup pnpm
+        if: steps.check_version.outputs.is_new == 'true'
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - name: Setup Node.js
+        if: steps.check_version.outputs.is_new == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'pnpm'
+
+      - name: Install dependencies
+        if: steps.check_version.outputs.is_new == 'true'
+        run: pnpm install
+
+      - name: Build extension
+        if: steps.check_version.outputs.is_new == 'true'
+        run: pnpm build
+
+      - name: Package extension into ZIP
+        if: steps.check_version.outputs.is_new == 'true'
+        run: |
+          cd .output/chrome-mv3
+          zip -r ../../chrome-extension-${{ steps.check_version.outputs.tag }}.zip ./*
+
+      - name: Create Tag and GitHub Release
+        if: steps.check_version.outputs.is_new == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.check_version.outputs.tag }}
+          name: Release ${{ steps.check_version.outputs.tag }}
+          files: chrome-extension-${{ steps.check_version.outputs.tag }}.zip
+          generate_release_notes: true
+                                                      
